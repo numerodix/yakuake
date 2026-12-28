@@ -1,0 +1,17 @@
+{
+  "KPackageStructure": "KWin/Script",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Local setup"
+      }
+    ],
+    "Description": "Reports the monitor under the mouse pointer to Yakuake so 'At mouse location' works on Wayland",
+    "Icon": "preferences-system-windows-script-test",
+    "Id": "yakuake-pointer-screen",
+    "License": "MIT",
+    "Name": "Yakuake Pointer Screen",
+    "Version": "1.0"
+  },
+  "X-Plasma-API": "javascript"
+}

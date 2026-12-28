@@ -74,6 +74,10 @@ public:
 
 public Q_SLOTS:
     Q_SCRIPTABLE void toggleWindowState();
+    // Reports the output (monitor) under the mouse pointer, supplied by the
+    // yakuake-pointer-screen KWin script since Qt cannot reliably query the
+    // global pointer position on Wayland/XWayland.
+    Q_SCRIPTABLE void setPointerOutput(const QString &name);
 
     void handleContextDependentAction(QAction *action = nullptr, int sessionId = -1);
     void handleContextDependentToggleAction(bool checked, QAction *action = nullptr, int sessionId = -1);
@@ -176,6 +180,7 @@ private:
 
     // get a better value from plasmashell through dbus in wayland case
     QRect m_availableScreenRect;
+    QString m_pointerOutputName;
     void _toggleWindowState();
 
     void slideWindow();

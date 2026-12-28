@@ -1236,21 +1236,17 @@ bool MainWindow::focusNextPrevChild(bool)
 void MainWindow::toggleWindowState()
 {
     if (m_isWayland) {
-        auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"),
-                                                      QStringLiteral("/StrutManager"),
-                                                      QStringLiteral("org.kde.PlasmaShell.StrutManager"),
-                                                      QStringLiteral("availableScreenRect"));
-        const QString screenName = m_outputOrderWatcher->outputOrder().at(getScreen());
-        message.setArguments({screenName});
-        QDBusPendingCall call = QDBusConnection::sessionBus().asyncCall(message);
-        QDBusPendingCallWatcher *watcher = new QDBusPendingCallWatcher(call, this);
-
-        QObject::connect(watcher, &QDBusPendingCallWatcher::finished, this, [=, this]() {
-            QDBusPendingReply<QRect> reply = *watcher;
+        const QString screenName = m_outputOrderWatcher->outputOrder().value(getScreen());
+        if (!screenName.isEmpty()) {
+            auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"),
+                                                          QStringLiteral("/StrutManager"),
+                                                          QStringLiteral("org.kde.PlasmaShell.StrutManager"),
+                                                          QStringLiteral("availableScreenRect"));
+            message.setArguments({screenName});
+            QDBusReply<QRect> reply = QDBusConnection::sessionBus().call(message);
             m_availableScreenRect = reply.isValid() ? reply.value() : QRect();
             setWindowGeometry(Settings::width(), Settings::height(), Settings::position());
-            watcher->deleteLater();
-        });
+        }
 
         _toggleWindowState();
     } else {
@@ -1562,9 +1558,36 @@ void MainWindow::setKeepOpen(bool keepOpen)
     m_titleBar->setFocusButtonState(keepOpen);
 }
 
+void MainWindow::setPointerOutput(const QString &name)
+{
+    m_pointerOutputName = name;
+}
+
 int MainWindow::getScreen()
 {
     if (Settings::screen() <= 0 || Settings::screen() > m_outputOrderWatcher->outputOrder().length()) {
+        // "At mouse location": prefer the output reported by the
+        // yakuake-pointer-screen KWin script. QCursor::pos() is not reliable
+        // on Wayland (and can be stale over native Wayland surfaces under
+        // XWayland), so KWin has to tell us where the pointer is.
+        if (!m_pointerOutputName.isEmpty()) {
+            const int index = m_outputOrderWatcher->outputOrder().indexOf(m_pointerOutputName);
+            if (index != -1) {
+                return index;
+            }
+        }
+
+        if (KWindowSystem::isPlatformX11()) {
+            if (QScreen *cursorScreen = QGuiApplication::screenAt(QCursor::pos())) {
+                const int index = m_outputOrderWatcher->outputOrder().indexOf(cursorScreen->name());
+                if (index != -1) {
+                    return index;
+                }
+            }
+        }
+
+        // Fallback when the helper script is not running or has not reported
+        // yet: KWin's active output (output of the active window).
         auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"),
                                                       QStringLiteral("/KWin"),
                                                       QStringLiteral("org.kde.KWin"),
@@ -1601,14 +1624,12 @@ QRect MainWindow::getScreenGeometry()
         return {};
     }
 
-    QRect screenGeometry = screen->geometry();
-    screenGeometry.moveTo(screenGeometry.topLeft() / screen->devicePixelRatio());
-    return screenGeometry;
+    return screen->geometry();
 }
 
 QRect MainWindow::getDesktopGeometry()
 {
-    QRect screenGeometry = getScreenGeometry();
+    const QRect screenGeometry = getScreenGeometry();
 
     QAction *action = actionCollection()->action(QStringLiteral("view-full-screen"));
 
